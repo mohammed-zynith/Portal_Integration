@@ -7,6 +7,7 @@ import { getSignedUrlForKey } from '../config/s3.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { sendPayslipEmail } from '../services/emailService.js';
 import PDFDocument from 'pdfkit';
+import ExcelJS from 'exceljs';
 import numberToWords from 'number-to-words';
 import axios from "axios";
 import path from "path";
@@ -241,6 +242,228 @@ router.get('/disabled', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Error fetching disabled salaries:', error);
     res.status(500).json({ message: 'Server error while fetching disabled salaries' });
+  }
+});
+
+// Export payslip/salary data to Excel (Admin only) - fetches directly from Payslip even if no Salary record exists
+router.get('/export/excel', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { search, month, year } = req.query;
+
+    const searchFilter = {};
+    const empSearchFilter = {};
+    if (search && String(search).trim()) {
+      const term = String(search).trim();
+      const regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const yearNum = Number(term);
+      searchFilter.$or = [
+        { employeeId: regex },
+        { name: regex },
+        { month: regex },
+        ...(Number.isFinite(yearNum) ? [{ year: yearNum }] : [])
+      ];
+      empSearchFilter.$or = [
+        { employeeId: regex },
+        { name: regex }
+      ];
+    }
+
+    const payslipFilter = { ...searchFilter };
+    const hasSpecificMonth = Boolean(month && String(month).trim());
+    const targetMonth = hasSpecificMonth ? String(month).trim() : '';
+    const targetYear = year ? Number(year) : new Date().getFullYear();
+
+    if (hasSpecificMonth) {
+      payslipFilter.month = targetMonth;
+      payslipFilter.year = targetYear;
+    } else if (year && String(year).trim()) {
+      payslipFilter.year = Number(year);
+    }
+
+    const payslips = await Payslip.find(payslipFilter)
+      .sort({ year: -1, createdAt: -1, employeeId: 1 })
+      .lean();
+
+    let rowsToExport = [];
+
+    if (hasSpecificMonth) {
+      // Get all active (enabled) salary employees and merge with payslips for the selected month/year
+      const activeSalaries = await Salary.find({
+        activeStatus: 'enabled',
+        ...empSearchFilter
+      }).lean();
+      const salaryMap = new Map(activeSalaries.map(s => [s.employeeId, s]));
+      const payslipMap = new Map(payslips.map(p => [p.employeeId, p]));
+
+      const allEmployeeIds = Array.from(
+        new Set([...activeSalaries.map(s => s.employeeId), ...payslips.map(p => p.employeeId)].filter(Boolean))
+      ).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+
+      const employees = await Employee.find({ employeeId: { $in: allEmployeeIds } }).lean();
+      const employeeMap = new Map(employees.map(emp => [emp.employeeId, emp]));
+
+      rowsToExport = allEmployeeIds.map(empId => {
+        const emp = employeeMap.get(empId);
+        const sal = salaryMap.get(empId);
+        const payslip = payslipMap.get(empId);
+        return {
+          employeeId: empId,
+          name: payslip?.name || sal?.name || emp?.name || '',
+          monthPeriod: `${targetMonth} ${targetYear}`,
+          panNo: payslip?.panNo || sal?.panNo || emp?.panNumber || '',
+          pfOrUanNo: emp?.uanNumber || emp?.uanNo || emp?.uan || emp?.pfNumber || emp?.pfNo || payslip?.uanNumber || payslip?.pfNumber || '',
+          bankName: emp?.bankName || payslip?.bankName || '',
+          bankAccountNumber: emp?.bankAccountNumber || emp?.accountNumber || payslip?.bankAccountNumber || '',
+          ifsc: emp?.ifsc || emp?.ifscCode || payslip?.ifsc || '',
+          branch: emp?.branch || emp?.bankBranch || payslip?.branch || '',
+          grossEarnings: payslip ? (Number(payslip.grossEarnings) || 0) : 0,
+          totalDeductions: payslip ? (Number(payslip.totalDeductions) || 0) : 0,
+          netPay: payslip ? (Number(payslip.netPay) || 0) : 0
+        };
+      });
+    } else {
+      const monthOrder = {
+        January: 1, February: 2, March: 3, April: 4, May: 5, June: 6,
+        July: 7, August: 8, September: 9, October: 10, November: 11, December: 12
+      };
+
+      payslips.sort((a, b) => {
+        if ((b.year || 0) !== (a.year || 0)) return (b.year || 0) - (a.year || 0);
+        const mDiff = (monthOrder[b.month] || 0) - (monthOrder[a.month] || 0);
+        if (mDiff !== 0) return mDiff;
+        return String(a.employeeId || '').localeCompare(String(b.employeeId || ''), undefined, { numeric: true });
+      });
+
+      const employeeIds = [...new Set(payslips.map(p => p.employeeId).filter(Boolean))];
+      const employees = await Employee.find({ employeeId: { $in: employeeIds } }).lean();
+      const employeeMap = new Map(employees.map(emp => [emp.employeeId, emp]));
+
+      rowsToExport = payslips.map(payslip => {
+        const emp = employeeMap.get(payslip.employeeId);
+        return {
+          employeeId: payslip.employeeId || '',
+          name: payslip.name || emp?.name || '',
+          monthPeriod: payslip.month && payslip.year ? `${payslip.month} ${payslip.year}` : (payslip.month || ''),
+          panNo: payslip.panNo || emp?.panNumber || '',
+          pfOrUanNo: emp?.uanNumber || emp?.uanNo || emp?.uan || emp?.pfNumber || emp?.pfNo || payslip.uanNumber || payslip.pfNumber || '',
+          bankName: emp?.bankName || payslip.bankName || '',
+          bankAccountNumber: emp?.bankAccountNumber || emp?.accountNumber || payslip.bankAccountNumber || '',
+          ifsc: emp?.ifsc || emp?.ifscCode || payslip.ifsc || '',
+          branch: emp?.branch || emp?.bankBranch || payslip.branch || '',
+          grossEarnings: Number(payslip.grossEarnings) || 0,
+          totalDeductions: Number(payslip.totalDeductions) || 0,
+          netPay: Number(payslip.netPay) || 0
+        };
+      });
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Payslip Report');
+
+    worksheet.columns = [
+      { header: 'S.No', key: 'serialNo', width: 10 },
+      { header: 'Emp ID', key: 'employeeId', width: 15 },
+      { header: 'Employee Name', key: 'name', width: 28 },
+      { header: 'Month', key: 'monthPeriod', width: 18 },
+      { header: 'PAN No', key: 'panNo', width: 16 },
+      { header: 'PF / UAN No', key: 'pfOrUanNo', width: 20 },
+      { header: 'Bank Name', key: 'bankName', width: 22 },
+      { header: 'Bank Account No', key: 'bankAccountNumber', width: 22 },
+      { header: 'IFSC', key: 'ifsc', width: 16 },
+      { header: 'Branch', key: 'branch', width: 22 },
+      { header: 'Gross Earning', key: 'grossEarnings', width: 18 },
+      { header: 'Deduction', key: 'totalDeductions', width: 16 },
+      { header: 'Net Pay', key: 'netPay', width: 18 }
+    ];
+
+    const headerRow = worksheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF4F46E5' }
+    };
+    headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
+    headerRow.height = 24;
+
+    let totalGross = 0;
+    let totalDeduction = 0;
+    let totalNet = 0;
+
+    for (let idx = 0; idx < rowsToExport.length; idx++) {
+      const item = rowsToExport[idx];
+      totalGross += item.grossEarnings;
+      totalDeduction += item.totalDeductions;
+      totalNet += item.netPay;
+
+      const row = worksheet.addRow({
+        serialNo: idx + 1,
+        ...item
+      });
+
+      row.getCell('serialNo').alignment = { horizontal: 'center', vertical: 'middle' };
+      ['grossEarnings', 'totalDeductions', 'netPay'].forEach(key => {
+        row.getCell(key).numFmt = '₹#,##0.00';
+        row.getCell(key).alignment = { horizontal: 'right', vertical: 'middle' };
+      });
+    }
+
+    const totalRow = worksheet.addRow({
+      serialNo: '',
+      employeeId: 'TOTAL',
+      name: '',
+      monthPeriod: '',
+      panNo: '',
+      pfOrUanNo: '',
+      bankName: '',
+      bankAccountNumber: '',
+      ifsc: '',
+      branch: '',
+      grossEarnings: totalGross,
+      totalDeductions: totalDeduction,
+      netPay: totalNet
+    });
+    totalRow.font = { bold: true };
+    totalRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFF3F4F6' }
+    };
+    ['grossEarnings', 'totalDeductions', 'netPay'].forEach(key => {
+      totalRow.getCell(key).numFmt = '₹#,##0.00';
+      totalRow.getCell(key).alignment = { horizontal: 'right', vertical: 'middle' };
+    });
+
+    worksheet.eachRow(row => {
+      row.eachCell(cell => {
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+          left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+          bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+          right: { style: 'thin', color: { argb: 'FFE5E7EB' } }
+        };
+      });
+    });
+
+    const dateStamp = new Date().toISOString().split('T')[0];
+    const filename = month
+      ? `salary_export_${String(month).trim()}_${year || new Date().getFullYear()}.xlsx`
+      : `salary_export_${dateStamp}.xlsx`;
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+    );
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (error) {
+    console.error('Error exporting salaries to Excel:', error);
+    res.status(500).json({ message: 'Server error while exporting salaries to Excel' });
   }
 });
 
