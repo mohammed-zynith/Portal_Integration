@@ -203,5 +203,60 @@ router.post('/reset-password/:token', async (req, res) => {
   }
 });
 
+// Seed / create an admin user (Admin only)
+router.post('/seed-admin', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const {
+      personId = 'ADMIN002',
+      email = 'info@zynith-it.com',
+      password = 'admin123'
+    } = req.body || {};
+
+    const normalizedPersonId = String(personId).trim();
+    const normalizedEmail = String(email).toLowerCase().trim();
+
+    if (!normalizedPersonId || !normalizedEmail) {
+      return res.status(400).json({ message: 'personId and email are required' });
+    }
+
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+    }
+
+    const existingAdmin = await User.findOne({
+      $or: [{ personId: normalizedPersonId }, { email: normalizedEmail }]
+    });
+
+    if (existingAdmin) {
+      return res.status(409).json({
+        message: `Admin user already exists with personId "${existingAdmin.personId}" or email "${existingAdmin.email}"`
+      });
+    }
+
+    const admin = new User({
+      personId: normalizedPersonId,
+      email: normalizedEmail,
+      password: String(password),
+      role: 'admin',
+      createdBy: req.user._id
+    });
+
+    await admin.save();
+
+    res.status(201).json({
+      message: 'Admin user created successfully',
+      user: {
+        id: admin._id,
+        personId: admin.personId,
+        email: admin.email,
+        role: admin.role
+      }
+    });
+  } catch (error) {
+    console.error('Error seeding admin:', error);
+    res.status(500).json({ message: 'Server error while seeding admin user' });
+  }
+});
+
 export default router;
  

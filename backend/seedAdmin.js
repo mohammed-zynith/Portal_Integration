@@ -18,7 +18,7 @@ const seedAdmin = async () => {
 
     // Create admin user
     const admin = new User({
-      personId: 'ADMIN001',
+      personId: 'ADMIN002',
       email: 'info@zynith-it.com',
       password: 'admin123', // Change this in production
       role: 'admin'
