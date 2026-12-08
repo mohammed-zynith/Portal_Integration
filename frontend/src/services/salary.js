@@ -234,5 +234,44 @@ async getHikeHistory(employeeId, filters = {}) {
       console.error('Error syncing current month:', error);
       throw error;
     }
+  },
+
+  // Export salary records to Excel
+  async exportSalariesExcel({ showDisabled = false, search = '', month = '', year = '' } = {}) {
+    try {
+      const params = {};
+      if (showDisabled) params.showDisabled = 'true';
+      if (search && search.trim()) params.search = search.trim();
+      if (month) params.month = month;
+      if (year) params.year = year;
+
+      const response = await api.get('/salaries/export/excel', {
+        params,
+        responseType: 'blob'
+      });
+
+      const contentDisposition =
+        response.headers['content-disposition'] || response.headers['Content-Disposition'];
+      const defaultName = month
+        ? `salary_export_${month}_${year || new Date().getFullYear()}.xlsx`
+        : `salary_export_${new Date().toISOString().split('T')[0]}.xlsx`;
+      const filename =
+        extractFilenameFromContentDisposition(contentDisposition) || defaultName;
+
+      const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error exporting salaries to Excel:', error);
+      throw error;
+    }
   }
 };

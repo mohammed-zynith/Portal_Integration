@@ -15,6 +15,9 @@ const SalaryManagement = () => {
   const [showPayslipsModal, setShowPayslipsModal] = useState(false);
   const [selectedEmployeePayslips, setSelectedEmployeePayslips] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportMonth, setExportMonth] = useState('');
+  const [exportYear, setExportYear] = useState(new Date().getFullYear());
   const [editingSalary, setEditingSalary] = useState(null);
   const [payslipStatus, setPayslipStatus] = useState({});
   const [searchTerm, setSearchTerm] = useState('');
@@ -902,6 +905,62 @@ const totalDeductions = roundAmount(
       />
     </div>
     <div className="controls-buttons">
+      <div className="export-controls">
+        <select
+          className="export-select"
+          value={exportMonth}
+          onChange={(e) => {
+            const val = e.target.value;
+            setExportMonth(val);
+            if (val && !exportYear) {
+              setExportYear(new Date().getFullYear());
+            }
+          }}
+          aria-label="Export Month"
+        >
+          <option value="">All Months</option>
+          {[
+            'January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'
+          ].map(m => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+
+        <select
+          className="export-select"
+          value={exportYear}
+          onChange={(e) => setExportYear(e.target.value ? Number(e.target.value) : '')}
+          aria-label="Export Year"
+        >
+          {!exportMonth && <option value="">All Years</option>}
+          {[0, 1, 2, 3].map(offset => {
+            const y = new Date().getFullYear() - offset;
+            return <option key={y} value={y}>{y}</option>;
+          })}
+        </select>
+
+        <button
+          className="export-excel-btn"
+          onClick={async () => {
+            try {
+              setExportingExcel(true);
+              await salaryService.exportSalariesExcel({
+                search: searchTerm,
+                month: exportMonth,
+                year: exportYear
+              });
+            } catch (error) {
+              alert(error.response?.data?.message || 'Failed to export payslip records to Excel');
+            } finally {
+              setExportingExcel(false);
+            }
+          }}
+          disabled={exportingExcel}
+        >
+          {exportingExcel ? 'Exporting...' : 'Export Excel'}
+        </button>
+      </div>
 
       <button className="add-salary-btn" onClick={openAddForm}>
         <span>+</span>

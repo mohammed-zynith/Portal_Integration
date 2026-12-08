@@ -61,6 +61,38 @@ const employeeSchema = new mongoose.Schema(
       type: String,
       trim: true
     },
+
+    bankName: {
+      type: String,
+      trim: true
+    },
+
+    bankAccountNumber: {
+      type: String,
+      trim: true
+    },
+
+    ifsc: {
+      type: String,
+      uppercase: true,
+      trim: true
+    },
+
+    branch: {
+      type: String,
+      trim: true
+    },
+
+    pfNumber: {
+      type: String,
+      uppercase: true,
+      trim: true
+    },
+
+    uanNumber: {
+      type: String,
+      trim: true
+    },
  
     photo: {
       type: String,

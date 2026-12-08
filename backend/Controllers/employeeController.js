@@ -60,6 +60,18 @@ export const syncEmployeeFromHR = async (req, res) => {
       phone,
       panNumber,
       aadharNumber,
+      bankName,
+      bankAccountNumber,
+      accountNumber,
+      ifsc,
+      ifscCode,
+      branch,
+      bankBranch,
+      pfNumber,
+      pfNo,
+      uanNumber,
+      uanNo,
+      uan,
       status
     } = req.body;
 
@@ -92,23 +104,35 @@ export const syncEmployeeFromHR = async (req, res) => {
       }
     }
 
+    const updateFields = {
+      employeeId,
+      name,
+      email: lowerEmail,
+      department,
+      designation,
+      joiningDate: new Date(joiningDate),
+      phone,
+      panNumber,
+      aadharNumber,
+      source: "HR",
+      status: status || "Active"
+    };
+
+    const resolvedBankAccount = bankAccountNumber ?? accountNumber;
+    const resolvedIfsc = ifsc ?? ifscCode;
+    const resolvedBranch = branch ?? bankBranch;
+    const resolvedPf = pfNumber ?? pfNo;
+    const resolvedUan = uanNumber ?? uanNo ?? uan;
+    if (bankName !== undefined) updateFields.bankName = bankName;
+    if (resolvedBankAccount !== undefined) updateFields.bankAccountNumber = resolvedBankAccount;
+    if (resolvedIfsc !== undefined) updateFields.ifsc = resolvedIfsc;
+    if (resolvedBranch !== undefined) updateFields.branch = resolvedBranch;
+    if (resolvedPf !== undefined) updateFields.pfNumber = resolvedPf;
+    if (resolvedUan !== undefined) updateFields.uanNumber = resolvedUan;
+
     const employee = await Employee.findOneAndUpdate(
       { employeeId },
-      {
-        $set: {
-          employeeId,
-          name,
-          email: lowerEmail,
-          department,
-          designation,
-          joiningDate: new Date(joiningDate),
-          phone,
-          panNumber,
-          aadharNumber,
-          source: "HR",
-          status: status || "Active"
-        }
-      },
+      { $set: updateFields },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
