@@ -954,13 +954,13 @@ router.get('/payslip/:id/download', async (req, res) => {
   
   // Amount — right-aligned inside green panel
   doc.font("Helvetica-Bold").fontSize(14).fillColor("black")
-    .text(`Rs. ${payslip.grossEarnings.toFixed(2)}`, 350, netPayY + 17, {
+    .text(`Rs. ${payslip.netPay.toFixed(2)}`, 350, netPayY + 17, {
       align: "right",
       width: 185
     });
   
   // Amount in words — centered below box
-  const amountWords = numberToWords.toWords(payslip.grossEarnings)
+  const amountWords = numberToWords.toWords(payslip.netPay)
     .replace(/\b\w/g, c => c.toUpperCase());
   doc.font("Helvetica-Bold").fontSize(10).fillColor("black")
     .text(`${amountWords} Rupees Only`, 50, netPayY + 60, { width: 500, align: "center" });
