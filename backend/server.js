@@ -26,6 +26,7 @@ import employeeTaxRegimeRoutes from './routes/employeeTaxRegimeRoutes.js';
 import taxRegimeRoutes from "./routes/taxRegimeRoutes.js";
 import employeeTaxDeclarationRoutes from "./routes/employeeTaxDeclarationRoutes.js";
 import taxCalculationRoutes from "./routes/taxCalculationRoutes.js";
+import form16Routes from './routes/form16Routes.js';
 
 
 
@@ -63,6 +64,7 @@ app.use("/api/deduction-limits", deductionLimitRoutes);
 app.use("/api/employee-tax-regimes", employeeTaxRegimeRoutes);
 app.use("/api/employee-tax-declarations", employeeTaxDeclarationRoutes);
 app.use("/api/tax-calculation", taxCalculationRoutes );
+app.use('/api/form16', form16Routes);
 
 
 // Health check

@@ -187,7 +187,8 @@ const Sidebar = ({ activeSection, setActiveSection, onLogout }) => {
         { id: 'deduction-limits', label: 'Deduction Limits', icon: <LimitIcon /> },
         { id: 'employee-tax-regime', label: 'Employee Regime', icon: <UserRegimeIcon /> },
         { id: 'employee-tax-declaration', label: 'Tax Declaration', icon: <DeclarationIcon /> },
-        { id: 'tax-calculation', label: 'Tax Calculation', icon: <CalcIcon /> }
+        { id: 'tax-calculation', label: 'Tax Calculation', icon: <CalcIcon /> },
+        { id: 'form16', label: 'Form 16 Compliance', icon: <RegimeIcon /> }
       ]
     },
   ];
