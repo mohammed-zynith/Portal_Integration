@@ -236,6 +236,21 @@ async getHikeHistory(employeeId, filters = {}) {
     }
   },
 
+  // Sync LOP days from HR Payroll Cycle
+  async syncHrCycleLop({ cycleId, generatePayslips = false, force = false }) {
+    try {
+      const response = await api.post('/salaries/sync-hr-cycle-lop', {
+        cycleId,
+        generatePayslips,
+        force
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error syncing HR cycle LOP:', error);
+      throw error;
+    }
+  },
+
   // Export salary records to Excel
   async exportSalariesExcel({ showDisabled = false, search = '', month = '', year = '' } = {}) {
     try {

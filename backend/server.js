@@ -15,7 +15,7 @@ import companyRoutes from './routes/companyRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js'
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { startHikeCronJob, startSalaryMonthUpdateJob, startAutoPayslipGenerationJob, startMissingPayslipRecoveryJob, syncSalaryMonthToCurrent } from './services/cronService.js';
+import { startHikeCronJob, startSalaryMonthUpdateJob, startAutoPayslipGenerationJob, startMissingPayslipRecoveryJob, startAutoHrLopSyncJob, syncSalaryMonthToCurrent } from './services/cronService.js';
 import Salary from './models/Salary.js'; // Import Salary model for manual trigger
 import salaryTemplateRoutes from './routes/salaryTemplateRoutes.js';
 import DesignationRoutes from './routes/designationRoutes.js';
@@ -150,6 +150,7 @@ mongoose.connect(process.env.MONGODB_URI,
     // Start the cron jobs after successful database connection
     startHikeCronJob();
     startSalaryMonthUpdateJob();
+    startAutoHrLopSyncJob();
     startAutoPayslipGenerationJob();
     startMissingPayslipRecoveryJob();
   })

@@ -24,6 +24,11 @@ const transactionSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  processing_type: {
+    type: String,
+    trim: true,
+    default: null
+  },
   attachment: {
     filename: String,
     originalName: String,
