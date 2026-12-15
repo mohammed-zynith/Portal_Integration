@@ -194,7 +194,10 @@ salarySchema.pre('validate', function(next) {
 
     // LOP & Paid days must come from HR
     this.lopDays = parseFloat(this.lopDays) || 0;
-    this.paidDays = parseFloat(this.paidDays) || 30;
+    const parsedPaidDays = (this.paidDays === null || this.paidDays === undefined || this.paidDays === '')
+      ? NaN
+      : parseFloat(this.paidDays);
+    this.paidDays = Number.isNaN(parsedPaidDays) ? 30 : parsedPaidDays;
     
     // Calculate adjusted basic pay based on paid days
     const adjustedBasicPay = this.paidDays > 0 ? (this.basicSalary / 30) * this.paidDays : 0;
@@ -272,7 +275,7 @@ salarySchema.pre('validate', function(next) {
     this.grossEarnings = this.basicSalary || 0;
     this.totalDeductions = 0;
     this.netPay = this.basicSalary || 0;
-    this.paidDays = this.paidDays || 30;
+    this.paidDays = this.paidDays ?? 30;
     this.lopDays = this.lopDays || 0;
     
     console.log('🛡️  Setting safe defaults:', {

@@ -9,6 +9,7 @@ export const addHrReimbursementExpense = async (req, res) => {
     const {
       claim_code,
       claim_no,
+      processing_type,
       employee_id,
       employee_name,
       department,
@@ -42,6 +43,7 @@ export const addHrReimbursementExpense = async (req, res) => {
       amount: Number(amount),
       type: "Expense",
       category: "Reimbursement",
+      processing_type: processing_type || null,
       remarks: `${employee_id} | ${employee_name}`,
       date: approved_date ? new Date(approved_date) : new Date(),
       createdBy: "system"

@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { employeeDashService } from '../../services/employeeDash';
 import './employeeDashboard.css';
 import { Navigate } from 'react-router-dom';
+import EmployeeForm16 from '../Form16/EmployeeForm16';
  
 const EmployeeDashboard = () => {
   const { user , logout } = useAuth();
@@ -168,6 +169,12 @@ const EmployeeDashboard = () => {
         >
           👤 Profile
         </button>
+        <button
+          className={`tab-button ${activeTab === 'form16' ? 'active' : ''}`}
+          onClick={() => setActiveTab('form16')}
+        >
+          📄 Form 16
+        </button>
       </div>
  
       {/* Content Area */}
@@ -252,6 +259,8 @@ const EmployeeDashboard = () => {
           </div>
         )}
  
+        {activeTab === 'form16' && <EmployeeForm16 />}
+
         {activeTab === 'profile' && (
           <div className="profile-tab">
             <div className="content-section">

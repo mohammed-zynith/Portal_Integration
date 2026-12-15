@@ -12,7 +12,7 @@ import numberToWords from 'number-to-words';
 import axios from "axios";
 import path from "path";
 import fs from 'fs';
-import { generatePayslipForSalary, syncSalaryMonthToCurrent } from '../services/cronService.js';
+import { generatePayslipForSalary, syncSalaryMonthToCurrent, syncHrCycleLopToSalaries, receiveHrCycleLopPayload } from '../services/cronService.js';
 
 const HR_API = process.env.HR_API_URL || 'https://hr.zynith-it.com'; // HR service URL from env or default
 
@@ -1108,6 +1108,83 @@ router.post('/sync-month', authenticateToken, requireRole('admin'), async (req, 
   } catch (error) {
     console.error('Error syncing salary month:', error);
     res.status(500).json({ message: 'Server error while syncing salary month', error: error.message });
+  }
+});
+
+// HR payroll cycle LOP webhook sync (NO AUTH; optionally verifies HR_WEBHOOK_SECRET if configured)
+router.post('/from-hr/payroll-cycle-lop', async (req, res) => {
+  try {
+    if (process.env.HR_WEBHOOK_SECRET) {
+      const authHeader = req.headers.authorization;
+      const bearerToken = typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : authHeader;
+      const providedSecret = req.headers['x-hr-secret'] || bearerToken;
+
+      if (providedSecret !== process.env.HR_WEBHOOK_SECRET) {
+        return res.status(401).json({ message: 'Unauthorized HR webhook request' });
+      }
+    }
+
+    const hasEmployees = Array.isArray(req.body?.employees);
+    const rawCycleId = req.body?.cycle_id ?? req.body?.cycleId ?? req.body?.hr_cycle_id;
+    const hasCycleId = rawCycleId !== undefined && rawCycleId !== null && String(rawCycleId).trim() !== '';
+
+    if (!hasEmployees && !hasCycleId) {
+      return res.status(400).json({
+        message: 'Either employees array or cycle_id / cycleId / hr_cycle_id is required'
+      });
+    }
+
+    const result = await receiveHrCycleLopPayload(req.body, {
+      generatePayslips: Boolean(req.body?.generatePayslips),
+      force: Boolean(req.body?.force)
+    });
+
+    res.status(200).json({
+      message: 'HR payroll cycle LOP processed and salaries recalculated',
+      ...result
+    });
+  } catch (error) {
+    console.error('Error processing HR payroll cycle LOP webhook:', error);
+    const statusCode = error.statusCode
+      || (error.response?.status && error.response.status >= 400 && error.response.status < 500
+        ? error.response.status
+        : 500);
+    res.status(statusCode).json({
+      message: 'Server error while processing HR payroll cycle LOP',
+      error: error.response?.data?.message || error.response?.data?.error || error.message
+    });
+  }
+});
+
+// Sync finalized HR payroll cycle LOP to active salaries (Admin only)
+router.post('/sync-hr-cycle-lop', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { cycleId, generatePayslips = false, force = false } = req.body || {};
+
+    if (cycleId === undefined || cycleId === null || String(cycleId).trim() === '') {
+      return res.status(400).json({ message: 'cycleId is required' });
+    }
+
+    const result = await syncHrCycleLopToSalaries(cycleId, {
+      generatePayslips: Boolean(generatePayslips),
+      force: Boolean(force)
+    });
+
+    res.json({
+      message: `HR cycle LOP sync completed: ${result.updatedCount} updated, ${result.skippedEmployees.length} skipped`,
+      ...result
+    });
+  } catch (error) {
+    console.error('Error syncing HR cycle LOP:', error);
+    const statusCode = error.response?.status && error.response.status >= 400 && error.response.status < 500
+      ? error.response.status
+      : 500;
+    res.status(statusCode).json({
+      message: 'Server error while syncing HR cycle LOP',
+      error: error.response?.data?.message || error.response?.data?.error || error.message
+    });
   }
 });
 

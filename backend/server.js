@@ -15,7 +15,7 @@ import companyRoutes from './routes/companyRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js'
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { startHikeCronJob, startSalaryMonthUpdateJob, startAutoPayslipGenerationJob, startMissingPayslipRecoveryJob, syncSalaryMonthToCurrent } from './services/cronService.js';
+import { startHikeCronJob, startSalaryMonthUpdateJob, startAutoPayslipGenerationJob, startMissingPayslipRecoveryJob, startAutoHrLopSyncJob, syncSalaryMonthToCurrent } from './services/cronService.js';
 import Salary from './models/Salary.js'; // Import Salary model for manual trigger
 import salaryTemplateRoutes from './routes/salaryTemplateRoutes.js';
 import DesignationRoutes from './routes/designationRoutes.js';
@@ -26,6 +26,7 @@ import employeeTaxRegimeRoutes from './routes/employeeTaxRegimeRoutes.js';
 import taxRegimeRoutes from "./routes/taxRegimeRoutes.js";
 import employeeTaxDeclarationRoutes from "./routes/employeeTaxDeclarationRoutes.js";
 import taxCalculationRoutes from "./routes/taxCalculationRoutes.js";
+import form16Routes from './routes/form16Routes.js';
 
 
 
@@ -63,6 +64,7 @@ app.use("/api/deduction-limits", deductionLimitRoutes);
 app.use("/api/employee-tax-regimes", employeeTaxRegimeRoutes);
 app.use("/api/employee-tax-declarations", employeeTaxDeclarationRoutes);
 app.use("/api/tax-calculation", taxCalculationRoutes );
+app.use('/api/form16', form16Routes);
 
 
 // Health check
@@ -148,6 +150,7 @@ mongoose.connect(process.env.MONGODB_URI,
     // Start the cron jobs after successful database connection
     startHikeCronJob();
     startSalaryMonthUpdateJob();
+    startAutoHrLopSyncJob();
     startAutoPayslipGenerationJob();
     startMissingPayslipRecoveryJob();
   })

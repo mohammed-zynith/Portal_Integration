@@ -19,6 +19,7 @@ import DeductionLimitManagement from '../IncomeTax/DeductionLimitManagement';
 import EmployeeTaxRegime from '../IncomeTax/EmployeeTaxRegime';
 import EmployeeTaxDeclaration from '../IncomeTax/EmployeeTaxDeclaration';
 import TaxCalculation from '../IncomeTax/TaxCalculation';
+import AdminForm16Management from '../Form16/AdminForm16Management';
 import './AdminDashboard.css';
 
 const Admin = () => {
@@ -505,6 +506,8 @@ const Admin = () => {
         return <EmployeeTaxDeclaration />;
       case 'tax-calculation':
         return <TaxCalculation />;
+      case 'form16':
+        return <AdminForm16Management />;
 
       default:
         return (
@@ -600,7 +603,8 @@ const getSectionTitle = (sectionId) => {
     'deduction-limits': 'Deduction Limits',
     'employee-tax-regime': 'Employee Tax Regime',
     'employee-tax-declaration': 'Employee Tax Declaration',
-    'tax-calculation': 'Tax Calculation'
+    'tax-calculation': 'Tax Calculation',
+    'form16': 'Form 16 Compliance'
   };
   return sections[sectionId] || 'Dashboard';
 };
