@@ -524,7 +524,6 @@ const InOutTransactions = ({ onTransactionUpdate }) => {
                 <th>Description</th>
                 <th>Category</th>
                 <th>Amount</th>
-                <th>Remarks</th>
                 <th>Attachment</th>
                 <th>Type</th>
                 <th>Actions</th>
@@ -542,9 +541,6 @@ const InOutTransactions = ({ onTransactionUpdate }) => {
                   </td>
                   <td className={`iot-amount-cell ${transaction.type.toLowerCase()}`}>
                     {formatCurrency(transaction.amount)}
-                  </td>
-                  <td className="iot-remarks-cell">
-                    {transaction.remarks || 'No remarks'}
                   </td>
                   <td className="iot-attachment-cell">
                     {transaction.attachment ? (
@@ -776,6 +772,10 @@ const InOutTransactions = ({ onTransactionUpdate }) => {
                     ) : (
                       <p className="iot-no-attachment">No attachment</p>
                     )}
+                  </div>
+                  <div className="iot-detail-item">
+                    <label>Processing Type</label>
+                    <p>{selectedTransaction.processing_type || selectedTransaction.permission_type || '-'}</p>
                   </div>
                 </div>
               </div>
