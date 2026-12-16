@@ -1035,11 +1035,11 @@ router.delete('/payslips/bulk/:month/:year', authenticateToken, requireRole('adm
 
     const salaryIds = payslips.map(p => p.salaryId).filter(Boolean);
 
-    // Reset associated salary records to 'pending'
+    // Reset associated salary records to 'draft'
     if (salaryIds.length > 0) {
       await Salary.updateMany(
         { _id: { $in: salaryIds } },
-        { $set: { status: 'pending' } }
+        { $set: { status: 'draft' } }
       );
     }
 
@@ -1047,7 +1047,7 @@ router.delete('/payslips/bulk/:month/:year', authenticateToken, requireRole('adm
     const deleteResult = await Payslip.deleteMany({ month, year: Number(year) });
 
     res.json({
-      message: `Successfully deleted ${deleteResult.deletedCount} payslips for ${month} ${year} and reset salary status to pending`,
+      message: `Successfully deleted ${deleteResult.deletedCount} payslips for ${month} ${year} and reset salary status to draft`,
       deletedCount: deleteResult.deletedCount
     });
   } catch (error) {
