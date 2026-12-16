@@ -1,5 +1,11 @@
 import Transaction from '../models/Transaction.js';
+import Salary from '../models/Salary.js';
 import ExcelJS from 'exceljs';
+import {
+  extractEmployeeIdFromRemarks,
+  getIstMonthYear,
+  syncReimbursementEarningForSalary
+} from '../services/reimbursementSalaryService.js';
 
 // 🔁 HR → Finance Reimbursement Sync (SYSTEM ENTRY)
 
@@ -50,6 +56,19 @@ export const addHrReimbursementExpense = async (req, res) => {
     });
  
     await transaction.save();
+
+    if (String(processing_type || '').trim().toLowerCase() === 'payroll') {
+      try {
+        const empId = extractEmployeeIdFromRemarks(transaction.remarks) || String(employee_id).trim();
+        const { monthName, year } = getIstMonthYear(transaction.date);
+        const salary = await Salary.findOne({ employeeId: empId, activeStatus: 'enabled' });
+        if (salary && salary.month === monthName && Number(salary.year) === year) {
+          await syncReimbursementEarningForSalary(salary, monthName, year);
+        }
+      } catch (syncError) {
+        console.error('Failed to sync payroll reimbursement to salary:', syncError);
+      }
+    }
 
     return res.status(201).json({
       message: "HR reimbursement synced successfully",
