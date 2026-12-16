@@ -3,6 +3,12 @@ import Salary from '../models/Salary.js';
 import Payslip from '../models/Payslip.js';
 import { sendPayslipEmail } from './emailService.js';
 import axios from 'axios';
+import {
+  applyReimbursementToEarningsList,
+  getIstMonthYear,
+  getMonthlyPayrollReimbursementTotal,
+  syncReimbursementEarningForSalary
+} from './reimbursementSalaryService.js';
 
 const HR_API = process.env.HR_API_URL || 'https://hr.zynith-it.com';
 
@@ -130,9 +136,7 @@ export const startHikeCronJob = () => {
  */
 export const syncSalaryMonthToCurrent = async () => {
   try {
-    const today = new Date();
-    const currentMonthName = today.toLocaleString('default', { month: 'long' });
-    const currentYear = today.getFullYear();
+    const { monthName: currentMonthName, year: currentYear } = getIstMonthYear(new Date());
 
     console.log(`📅 Checking/syncing active salary records to current month: ${currentMonthName} ${currentYear}...`);
 
@@ -155,14 +159,33 @@ export const syncSalaryMonthToCurrent = async () => {
       }
     );
 
+    // Strip any prior month's Reimbursement entry and re-sync from current month Payroll transactions
+    const enabledSalaries = await Salary.find({ activeStatus: 'enabled' });
+    let reimbursementUpdatedCount = 0;
+    for (const salary of enabledSalaries) {
+      const syncResult = await syncReimbursementEarningForSalary(
+        salary,
+        currentMonthName,
+        currentYear
+      );
+      if (syncResult.updated) {
+        reimbursementUpdatedCount += 1;
+      }
+    }
+
     if (result.modifiedCount > 0) {
       console.log(`✅ Synced ${result.modifiedCount} active salary records to "${currentMonthName} ${currentYear}" (status: pending)`);
     } else {
       console.log(`✅ All active salary records are already up to date for "${currentMonthName} ${currentYear}" (status: pending)`);
     }
 
+    if (reimbursementUpdatedCount > 0) {
+      console.log(`✅ Synced monthly Payroll reimbursement earnings on ${reimbursementUpdatedCount} active salary record(s)`);
+    }
+
     return {
       updated: result.modifiedCount,
+      reimbursementUpdated: reimbursementUpdatedCount,
       currentMonth: currentMonthName,
       currentYear
     };
@@ -281,7 +304,7 @@ export const generatePayslipForSalary = async (salaryId, options = {}) => {
   const periodCacheKey = `${finalYear}-${String(monthIndex + 1).padStart(2, '0')}`;
   const hasCycleLopSynced = Boolean(providedRunDate || hrCycleCache.has(periodCacheKey));
 
-  if (hrData && finalMonth === salary.month && finalYear === salary.year) {
+  if (hrData && finalMonth === salary.month && Number(finalYear) === Number(salary.year)) {
     salary.casualLeaveTaken = Number(hrData.casualLeaveTaken) || 0;
     salary.casualLeaveRemaining = Number(hrData.casualLeaveRemaining) || 0;
     salary.sickLeaveTaken = Number(hrData.sickLeaveTaken) || 0;
@@ -291,6 +314,30 @@ export const generatePayslipForSalary = async (salaryId, options = {}) => {
       salary.paidDays = Number(hrData.paidDays) || 0;
     }
     await salary.save();
+  }
+
+  const isSameSalaryPeriod = finalMonth === salary.month && Number(finalYear) === Number(salary.year);
+  const reimbursementTotal = await getMonthlyPayrollReimbursementTotal(
+    salary.employeeId,
+    finalMonth,
+    finalYear
+  );
+
+  let payslipEarnings = salary.earnings;
+  let payslipGrossEarnings = salary.grossEarnings;
+  let payslipNetPay = salary.netPay;
+
+  if (isSameSalaryPeriod) {
+    await syncReimbursementEarningForSalary(salary, finalMonth, finalYear);
+    payslipEarnings = salary.earnings;
+    payslipGrossEarnings = salary.grossEarnings;
+    payslipNetPay = salary.netPay;
+  } else {
+    payslipEarnings = applyReimbursementToEarningsList(salary.earnings, reimbursementTotal);
+    payslipGrossEarnings = Math.round(
+      payslipEarnings.reduce((sum, earning) => sum + (Number(earning.amount) || 0), 0)
+    );
+    payslipNetPay = Math.round(payslipGrossEarnings - (Number(salary.totalDeductions) || 0));
   }
 
   // Create the payslip record
@@ -305,16 +352,16 @@ export const generatePayslipForSalary = async (salaryId, options = {}) => {
     year: finalYear,
     payDate: new Date().toISOString().split('T')[0],
     basicSalary: salary.basicSalary,
-    grossEarnings: salary.grossEarnings,
+    grossEarnings: payslipGrossEarnings,
     totalDeductions: salary.totalDeductions,
-    netPay: salary.netPay,
+    netPay: payslipNetPay,
     paidDays: salary.paidDays ?? 30,
     lopDays: salary.lopDays || 0,
     casualLeaveTaken: salary.casualLeaveTaken || 0,
     casualLeaveRemaining: salary.casualLeaveRemaining || 0,
     sickLeaveTaken: salary.sickLeaveTaken || 0,
     sickLeaveRemaining: salary.sickLeaveRemaining || 0,
-    earnings: salary.earnings,
+    earnings: payslipEarnings,
     deductions: salary.deductions
   });
   await payslip.save();
@@ -445,13 +492,15 @@ export const fetchHrPayrollCycleEmployees = async (cycleId) => {
     ? { Authorization: `Bearer ${process.env.HR_API_TOKEN}` }
     : {};
 
+  const cyclesBasePath = (process.env.HR_PAYROLL_CYCLES_PATH || '/payroll-cycles').replace(/\/+$/, '');
   const lopByEmployeeCode = {};
   let payrollCycle = null;
   let page = 1;
 
   while (true) {
+    const requestUrl = `${HR_API}${cyclesBasePath}/${encodeURIComponent(cycleId)}/employees`;
     const response = await axios.get(
-      `${HR_API}/payroll-cycles/${encodeURIComponent(cycleId)}/employees`,
+      requestUrl,
       {
         params: { page, per_page: 100 },
         headers,
@@ -460,8 +509,13 @@ export const fetchHrPayrollCycleEmployees = async (cycleId) => {
     );
 
     const data = response.data;
-    if (!data || data.success === false) {
-      throw new Error(data?.message || data?.error || `Failed to fetch HR payroll cycle ${cycleId}`);
+    if (!data || typeof data !== 'object' || !Array.isArray(data.employees)) {
+      throw new Error(
+        `Unexpected non-JSON or invalid response from HR endpoint (${requestUrl}). Check HR_API_URL / HR_PAYROLL_CYCLES_PATH.`
+      );
+    }
+    if (data.success === false) {
+      throw new Error(data.message || data.error || `Failed to fetch HR payroll cycle ${cycleId}`);
     }
 
     if (data.payroll_cycle && !payrollCycle) {
