@@ -30,6 +30,7 @@ const SalaryManagement = () => {
   const [hikeStartDate, setHikeStartDate] = useState('');
   const [deductionCategories, setDeductionCategories] = useState([]);
   const [monthlyTDS, setMonthlyTDS] = useState(0);
+  const [monthlyReimbursement, setMonthlyReimbursement] = useState(0);
   const [financialYears, setFinancialYears] = useState([]);
   const [previousMonthLeaves, setPreviousMonthLeaves] = useState(0);
  
@@ -155,6 +156,28 @@ const checkMissingPayslips = async () => {
 
   calculateMonthlyTDS();
 }, [selectedEmployee, formData.month, formData.year, financialYears]);
+
+  useEffect(() => {
+    const fetchMonthlyReimbursement = async () => {
+      if (!selectedEmployee || !formData.month || !formData.year) {
+        setMonthlyReimbursement(0);
+        return;
+      }
+
+      try {
+        const data = await salaryService.getMonthlyReimbursement(
+          selectedEmployee,
+          formData.month,
+          formData.year
+        );
+        setMonthlyReimbursement(roundAmount(data.reimbursementTotal || 0));
+      } catch (error) {
+        setMonthlyReimbursement(0);
+      }
+    };
+
+    fetchMonthlyReimbursement();
+  }, [selectedEmployee, formData.month, formData.year]);
  
   // Helper function for proper rounding
   const roundAmount = (amount) => {
@@ -656,10 +679,21 @@ const handleEmployeeSelect = async (employeeId) => {
     }
 
     // Round all amounts before submitting
-    const roundedEarnings = formData.earnings.map(earning => ({
-      ...earning,
-      amount: roundAmount(earning.amount)
-    }));
+    const roundedEarnings = formData.earnings
+      .filter(earning => String(earning.type || '').trim().toLowerCase() !== 'reimbursement')
+      .map(earning => ({
+        ...earning,
+        amount: roundAmount(earning.amount)
+      }));
+
+    if (monthlyReimbursement > 0) {
+      roundedEarnings.push({
+        type: 'Reimbursement',
+        amount: roundAmount(monthlyReimbursement),
+        percentage: 0,
+        calculationType: 'amount'
+      });
+    }
 
     const roundedDeductions = formData.deductions.map(deduction => ({
       ...deduction,
@@ -733,6 +767,10 @@ const handleEditSalary = async (salary) => {
     const data = await salaryService.getSalaryById(salary._id);
     const salaryDetails = data.salary;
    
+    const nonReimbursementEarnings = (salaryDetails.earnings || []).filter(
+      e => String(e.type || '').trim().toLowerCase() !== 'reimbursement'
+    );
+
     // For editing, use the EXACT values from the record but reset status to draft
     setFormData({
       employeeId: salaryDetails.employeeId,
@@ -743,7 +781,7 @@ const handleEditSalary = async (salary) => {
       lopDays: salaryDetails.lopDays || 0,
       remainingLeaves: salaryDetails.remainingLeaves || 0,
       leaveTaken: salaryDetails.leaveTaken || 0,
-      earnings: salaryDetails.earnings.length > 0 ? salaryDetails.earnings : [{ type: '', amount: 0, percentage: '', calculationType: 'amount' }],
+      earnings: nonReimbursementEarnings.length > 0 ? nonReimbursementEarnings : [{ type: '', amount: 0, percentage: '', calculationType: 'amount' }],
       deductions: salaryDetails.deductions.length > 0 ? salaryDetails.deductions : [{ type: '', amount: 0, percentage: '', calculationType: 'amount' }],
       status: 'draft' // Reset status to draft when editing
     });
@@ -848,7 +886,10 @@ const handleEditSalary = async (salary) => {
   ];
  
   // Fixed salary summary calculations with rounding
-  const totalEarnings = roundAmount(formData.earnings.reduce((sum, earning) => sum + (parseFloat(earning.amount) || 0), 0));
+  const manualEarningsTotal = formData.earnings
+    .filter(e => String(e.type || '').trim().toLowerCase() !== 'reimbursement')
+    .reduce((sum, earning) => sum + (parseFloat(earning.amount) || 0), 0);
+  const totalEarnings = roundAmount(manualEarningsTotal + monthlyReimbursement);
 const totalDeductions = roundAmount(
   formData.deductions.reduce((sum, deduction) => sum + (parseFloat(deduction.amount) || 0), 0) + monthlyTDS
 );
@@ -1714,6 +1755,27 @@ const totalDeductions = roundAmount(
                           )}
                         </div>
                       ))}
+                      {/* Payroll Reimbursement Auto-Earning */}
+                      {monthlyReimbursement > 0 ? (
+                        <div className="item-row" style={{background: '#f0fdf4', border: '1px solid #bbf7d0', marginTop: '12px'}}>
+                          <div className="weform-group">
+                            <label className="form-label">Earning Type</label>
+                            <input type="text" className="form-input" value="Reimbursement (Payroll)" disabled style={{fontWeight: 600, color: '#15803d'}} />
+                          </div>
+                          <div className="weform-group">
+                            <label className="form-label">Percentage (%)</label>
+                            <input type="text" className="form-input" value="Auto" disabled />
+                          </div>
+                          <div className="weform-group">
+                            <label className="form-label">Amount (₹)</label>
+                            <input type="number" className="form-input" value={monthlyReimbursement} disabled style={{fontWeight: 700, color: '#15803d'}} />
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{padding: '12px 16px', background: '#f9fafb', borderRadius: '8px', marginTop: '12px', color: '#6b7280', fontSize: '13px'}}>
+                          No Payroll reimbursement for this month
+                        </div>
+                      )}
                     </div>
                   </div>
  
@@ -1811,6 +1873,10 @@ const totalDeductions = roundAmount(
                       <div className="summary-table-row">
                         <span className="summary-table-label">Original Basic Salary:</span>
                         <span className="summary-table-value">Rs.{formData.basicSalary ? roundAmount(formData.basicSalary).toFixed(2) : '0.00'}</span>
+                      </div>
+                      <div className="summary-table-row">
+                        <span className="summary-table-label">Reimbursement (Monthly):</span>
+                        <span className="summary-table-value">Rs.{monthlyReimbursement.toFixed(2)}</span>
                       </div>
                       <div className="summary-table-row total">
                         <span className="summary-table-label">Gross Earnings:</span>

@@ -13,6 +13,7 @@ import axios from "axios";
 import path from "path";
 import fs from 'fs';
 import { generatePayslipForSalary, syncSalaryMonthToCurrent, syncHrCycleLopToSalaries, receiveHrCycleLopPayload } from '../services/cronService.js';
+import { getMonthlyPayrollReimbursementTotal, applyReimbursementToEarningsList } from '../services/reimbursementSalaryService.js';
 
 const HR_API = process.env.HR_API_URL || 'https://hr.zynith-it.com'; // HR service URL from env or default
 
@@ -121,12 +122,15 @@ router.post('/', authenticateToken, requireRole('admin'), async (req, res) => {
       casualLeaveRemaining: parseFloat(casualLeaveRemaining) || 0,
       sickLeaveTaken: parseFloat(sickLeaveTaken) || 0,
       sickLeaveRemaining: parseFloat(sickLeaveRemaining) || 0,
-      earnings: Array.isArray(earnings) ? earnings.map(earning => ({
-        type: earning.type || 'Additional Earning',
-        amount: parseFloat(earning.amount) || 0,
-        percentage: parseFloat(earning.percentage) || 0,
-        calculationType: earning.calculationType || 'amount'
-      })) : [],
+      earnings: applyReimbursementToEarningsList(
+        Array.isArray(earnings) ? earnings.map(earning => ({
+          type: earning.type || 'Additional Earning',
+          amount: parseFloat(earning.amount) || 0,
+          percentage: parseFloat(earning.percentage) || 0,
+          calculationType: earning.calculationType || 'amount'
+        })) : [],
+        await getMonthlyPayrollReimbursementTotal(employeeId, month, parseInt(year))
+      ),
       deductions: Array.isArray(deductions) ? deductions.map(deduction => ({
         type: deduction.type || 'Deduction',
         amount: parseFloat(deduction.amount) || 0,
@@ -207,6 +211,22 @@ router.get('/employee/:employeeId/salaries', authenticateToken, async (req, res)
   } catch (error) {
     console.error('Error fetching employee salaries:', error);
     res.status(500).json({ message: 'Server error while fetching employee salaries' });
+  }
+});
+
+// Get monthly Payroll reimbursement total for an employee
+router.get('/employee/:employeeId/reimbursement-total', authenticateToken, async (req, res) => {
+  try {
+    const { employeeId } = req.params;
+    const now = new Date();
+    const month = req.query.month || now.toLocaleString('en-US', { month: 'long', timeZone: 'Asia/Kolkata' });
+    const year = req.query.year ? Number(req.query.year) : now.getFullYear();
+
+    const reimbursementTotal = await getMonthlyPayrollReimbursementTotal(employeeId, month, year);
+    res.json({ employeeId, month, year, reimbursementTotal });
+  } catch (error) {
+    console.error('Error fetching monthly reimbursement total:', error);
+    res.status(500).json({ message: 'Server error while fetching monthly reimbursement total' });
   }
 });
 

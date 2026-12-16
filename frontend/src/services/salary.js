@@ -288,5 +288,18 @@ async getHikeHistory(employeeId, filters = {}) {
       console.error('Error exporting salaries to Excel:', error);
       throw error;
     }
+  },
+
+  // Get monthly Payroll reimbursement total for an employee
+  async getMonthlyReimbursement(employeeId, month, year) {
+    try {
+      const response = await api.get(`/salaries/employee/${employeeId}/reimbursement-total`, {
+        params: { month, year }
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching monthly reimbursement total:', error);
+      throw error;
+    }
   }
 };
