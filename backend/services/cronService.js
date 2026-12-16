@@ -140,21 +140,21 @@ export const syncSalaryMonthToCurrent = async () => {
 
     console.log(`📅 Checking/syncing active salary records to current month: ${currentMonthName} ${currentYear}...`);
 
-    // Update all active salaries to current month and year, and reset status to 'pending'
+    // Update all active salaries to current month and year, and reset status to 'draft'
     const result = await Salary.updateMany(
       {
         activeStatus: 'enabled',
         $or: [
           { month: { $ne: currentMonthName } },
           { year: { $ne: currentYear } },
-          { status: { $ne: 'pending' } }
+          { status: 'pending' }
         ]
       },
       {
         $set: {
           month: currentMonthName,
           year: currentYear,
-          status: 'pending'
+          status: 'draft'
         }
       }
     );
@@ -174,9 +174,9 @@ export const syncSalaryMonthToCurrent = async () => {
     }
 
     if (result.modifiedCount > 0) {
-      console.log(`✅ Synced ${result.modifiedCount} active salary records to "${currentMonthName} ${currentYear}" (status: pending)`);
+      console.log(`✅ Synced ${result.modifiedCount} active salary records to "${currentMonthName} ${currentYear}" (status: draft)`);
     } else {
-      console.log(`✅ All active salary records are already up to date for "${currentMonthName} ${currentYear}" (status: pending)`);
+      console.log(`✅ All active salary records are already up to date for "${currentMonthName} ${currentYear}"`);
     }
 
     if (reimbursementUpdatedCount > 0) {
